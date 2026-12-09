@@ -14,7 +14,7 @@ import {
 import type {
   ManagerStats, QueueRow, Service, Barber, BarberClient, BarberOption, DayOff,
 } from '../types';
-import { BarberPole, Chair, Check, Scissors, Clock, Users, CalendarClock, Mail } from '../art/Icons';
+import { BarberPole, Chair, Check, Scissors, Clock, Users, CalendarClock, Mail, Phone } from '../art/Icons';
 import NotificationBell from '../components/NotificationBell';
 
 export default function Manager() {
@@ -104,23 +104,84 @@ function StaffLogin({ onAdmin, onBarber }: { onAdmin: () => void; onBarber: () =
 
 /* ----------------------------------------------------------- shared bits -- */
 
-function PortalHeader({ title, subtitle, bell, onLogout }: {
-  title: string; subtitle: string; bell: React.ReactNode; onLogout: () => void;
-}) {
+/* Shared BarberBook brand block (logo + business name) used by both portals. */
+function BrandMark({ subtitle }: { subtitle: string }) {
   return (
-    <div className="bg-ink text-cream">
-      <div className="wrap flex items-center gap-3 py-5">
-        <BarberPole className="w-5 h-14" />
-        <div>
-          <h1 className="font-display text-3xl tracking-widest">{title}</h1>
-          <p className="text-cream/50 text-xs">{subtitle}</p>
-        </div>
-        <div className="ml-auto flex items-center gap-4">
-          {bell}
-          <button onClick={onLogout} className="text-sm font-bold uppercase tracking-wider text-cream/60 hover:text-barber-red">Sign out</button>
-        </div>
+    <div className="flex items-center gap-2.5 shrink-0">
+      <BarberPole className="w-4 h-11" />
+      <div className="leading-tight">
+        <div className="font-display text-2xl tracking-widest">BARBERBOOK</div>
+        <div className="text-cream/40 text-[10px] uppercase tracking-widest">{subtitle}</div>
       </div>
     </div>
+  );
+}
+
+function BarberProfileMenu({ me, onLogout }: { me: Barber | null; onLogout: () => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onDoc = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDoc); document.removeEventListener('keydown', onKey); };
+  }, []);
+
+  const name = me?.name ?? 'My chair';
+  const parts = name.trim().split(/\s+/);
+  const initials = (parts[0]?.[0] ?? '') + (parts.length > 1 ? parts[parts.length - 1][0] : '');
+  const firstName = parts[0];
+
+  return (
+    <div className="relative" ref={ref}>
+      <button onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}
+        className="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full hover:bg-cream/10 transition">
+        <span className="grid place-items-center w-8 h-8 rounded-full bg-gold text-cream text-sm font-bold uppercase">{initials}</span>
+        <span className="text-sm font-bold text-cream">
+          <span className="hidden sm:inline">{name}</span>
+          <span className="sm:hidden">{firstName}</span>
+        </span>
+        <ChevronDown className={`w-4 h-4 text-cream/60 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div role="menu" className="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-lift border border-ink/5 overflow-hidden z-50 animate-scale-in origin-top-right">
+          <div className="flex items-center gap-3 px-4 py-4 bg-cream-dark/30 border-b border-ink/5">
+            <span className="grid place-items-center w-10 h-10 rounded-full bg-gold text-cream font-bold uppercase shrink-0">{initials}</span>
+            <div className="min-w-0">
+              <div className="font-bold text-ink truncate">{name}</div>
+              <div className="text-[11px] uppercase tracking-widest text-gold-dark font-bold">Barber</div>
+            </div>
+          </div>
+          {me && (
+            <div className="px-4 py-3 space-y-2.5 text-sm text-ink/70">
+              <div className="flex items-center gap-2.5 min-w-0"><Mail className="w-4 h-4 text-ink/40 shrink-0" /><span className="truncate">{me.email}</span></div>
+              <div className="flex items-center gap-2.5"><Phone className="w-4 h-4 text-ink/40 shrink-0" /><span>{me.phone}</span></div>
+            </div>
+          )}
+          <button onClick={() => { setOpen(false); onLogout(); }} role="menuitem"
+            className="w-full flex items-center gap-2.5 px-4 py-3.5 text-sm font-bold text-barber-red border-t border-ink/5 hover:bg-barber-red/5 transition">
+            <LogOut className="w-4 h-4" /> Sign out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BarberNav({ me, bell, onLogout }: { me: Barber | null; bell: React.ReactNode; onLogout: () => void }) {
+  return (
+    <header className="bg-ink text-cream sticky top-0 z-40">
+      <div className="wrap flex items-center gap-3 sm:gap-6 py-4">
+        <BrandMark subtitle="Barber portal" />
+        <div className="ml-auto flex items-center gap-3">
+          {bell}
+          <BarberProfileMenu me={me} onLogout={onLogout} />
+        </div>
+      </div>
+    </header>
   );
 }
 
@@ -188,13 +249,7 @@ function AdminNav({ view, setView, bell, onLogout }: {
   return (
     <header className="bg-ink text-cream sticky top-0 z-40">
       <div className="wrap flex items-center gap-3 sm:gap-6 py-4">
-        <div className="flex items-center gap-2.5 shrink-0">
-          <BarberPole className="w-4 h-11" />
-          <div className="leading-tight">
-            <div className="font-display text-2xl tracking-widest">BARBERBOOK</div>
-            <div className="text-cream/40 text-[10px] uppercase tracking-widest">Manager deck</div>
-          </div>
-        </div>
+        <BrandMark subtitle="Manager deck" />
         <nav className="flex items-center gap-1">
           {items.map(({ key, label, Icon }) => (
             <button key={key} onClick={() => setView(key)}
@@ -491,7 +546,7 @@ function BarberDashboard({ onLogout }: { onLogout: () => void }) {
 
   return (
     <div className="bg-cream-dark/30 min-h-screen">
-      <PortalHeader title={me ? me.name.toUpperCase() : 'MY CHAIR'} subtitle="Your queue & clients - refreshes every 20s"
+      <BarberNav me={me}
         bell={<NotificationBell fetchItems={barberNotifications} markRead={barberMarkRead} tone="dark" />} onLogout={onLogout} />
 
       <div className="wrap py-8 space-y-8">
