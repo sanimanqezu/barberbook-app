@@ -1,0 +1,89 @@
+import express from 'express';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import { connectDB } from './config/db';
+import { Service, DEFAULT_SERVICES } from './models/Service';
+import { Client } from './models/Client';
+import { Barber } from './models/Barber';
+import { startReminderWorker } from './worker/reminders';
+import { isStub } from './integrations/integrationClient';
+
+import authRoutes from './routes/authRoutes';
+import serviceRoutes from './routes/serviceRoutes';
+import bookingRoutes from './routes/bookingRoutes';
+import managerRoutes from './routes/managerRoutes';
+import clientRoutes from './routes/clientRoutes';
+import barberRoutes from './routes/barberRoutes';
+import barbersPublicRoutes from './routes/barbersPublicRoutes';
+import notificationRoutes from './routes/notificationRoutes';
+
+dotenv.config();
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/barberbook';
+
+app.use(cors());
+app.use(express.json());
+
+app.get('/', (_req, res) => {
+  res.json({
+    status: 'ok',
+    service: 'BarberBook API',
+    integrations: isStub() ? 'stub (email/payment simulated)' : 'portfolio-api bridge',
+  });
+});
+
+app.use('/api/auth', authRoutes);
+app.use('/api/services', serviceRoutes);
+app.use('/api/bookings', bookingRoutes);
+app.use('/api/manager', managerRoutes);
+app.use('/api/clients', clientRoutes);
+app.use('/api/barber', barberRoutes);
+app.use('/api/barbers', barbersPublicRoutes);
+app.use('/api/notifications', notificationRoutes);
+
+app.use((_req, res) => res.status(404).json({ message: 'Route not found' }));
+
+/** Seed the SA service menu once, if the collection is empty. */
+const seedServices = async () => {
+  const count = await Service.countDocuments();
+  if (count === 0) {
+    await Service.insertMany(DEFAULT_SERVICES);
+    console.log(`💈 Seeded ${DEFAULT_SERVICES.length} default services`);
+  }
+};
+
+/** Seed two barbers if none exist, so a fresh DB has staff to log in with.
+ *  Dev login = email + last 5 digits of phone (Musa -> 00001, Katlego -> 00002). */
+const seedBarbers = async () => {
+  const count = await Barber.countDocuments();
+  if (count === 0) {
+    await Barber.insertMany([
+      { name: 'Musa', email: 'musa@barberbook.local', phone: '082 000 0001' },
+      { name: 'Katlego', email: 'katlego@barberbook.local', phone: '082 000 0002' },
+    ]);
+    console.log('💈 Seeded 2 barbers (login: musa@barberbook.local / 00001)');
+  }
+};
+
+/**
+ * Earlier versions made `phone` unique. We now allow the same phone to book
+ * again on a new visit, so drop that legacy index if it's still around.
+ */
+const dropLegacyPhoneIndex = async () => {
+  try {
+    await Client.collection.dropIndex('phone_1');
+    console.log('🔧 Dropped legacy unique index on Client.phone');
+  } catch {
+    /* index not present — fine */
+  }
+};
+
+connectDB(MONGODB_URI).then(async () => {
+  await seedServices();
+  await seedBarbers();
+  await dropLegacyPhoneIndex();
+  startReminderWorker();
+  app.listen(PORT, () => console.log(`🚀 BarberBook API running on port ${PORT}`));
+});
