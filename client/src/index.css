@@ -1,0 +1,92 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { scroll-behavior: smooth; }
+  body {
+    @apply bg-cream text-ink font-sans antialiased;
+  }
+  h1, h2, h3 {
+    @apply font-display tracking-wide;
+  }
+  ::selection { @apply bg-gold text-cream; }
+}
+
+@layer components {
+  .wrap { @apply max-w-6xl mx-auto px-5 sm:px-8; }
+  .section { @apply py-16 sm:py-24; }
+
+  /* ---- Buttons: lift on hover, press on click ---- */
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 font-bold rounded-full px-6 py-3
+           transition-all duration-200 cursor-pointer select-none
+           active:scale-[0.97] disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100;
+  }
+  .btn-gold { @apply btn bg-gold text-cream hover:bg-gold-light hover:-translate-y-0.5 hover:shadow-glow shadow-card; }
+  .btn-ink  { @apply btn bg-ink text-cream hover:bg-ink-700 hover:-translate-y-0.5 shadow-card; }
+  .btn-cream{ @apply btn bg-cream text-ink hover:bg-white hover:-translate-y-0.5 shadow-card; }
+  .btn-ghost{ @apply btn bg-transparent border-2 border-ink/20 text-ink hover:border-ink hover:bg-ink hover:text-cream; }
+  .btn-ghost-light{ @apply btn bg-transparent border-2 border-cream/30 text-cream hover:border-cream hover:bg-cream hover:text-ink; }
+
+  /* ---- Forms ---- */
+  .input {
+    @apply w-full bg-white border border-ink/15 rounded-xl px-4 py-3 text-ink
+           placeholder:text-ink/40 transition
+           focus:outline-none focus:ring-2 focus:ring-gold/60 focus:border-gold;
+  }
+  .label { @apply block text-xs font-bold uppercase tracking-widest text-ink/60 mb-1.5; }
+
+  /* ---- Surfaces ---- */
+  .card { @apply bg-white rounded-2xl shadow-card border border-ink/5 transition-all duration-300; }
+  .card-hover { @apply hover:shadow-lift hover:-translate-y-1; }
+  .chip { @apply inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest rounded-full px-3 py-1.5; }
+  .eyebrow { @apply inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-gold; }
+
+  /* ---- Links ---- */
+  .link { @apply text-gold-dark font-semibold hover:text-gold cursor-pointer; }
+  .link-danger { @apply text-barber-red font-semibold hover:opacity-80 cursor-pointer; }
+  .nav-link {
+    @apply relative font-semibold text-cream/70 hover:text-cream transition
+           after:absolute after:left-0 after:-bottom-1 after:h-0.5 after:w-0 after:bg-gold
+           after:transition-all after:duration-300 hover:after:w-full;
+  }
+
+  /* ---- Photo frame: image zooms inside a fixed frame on hover ---- */
+  .frame { @apply relative overflow-hidden rounded-2xl bg-ink/10; }
+  .frame img { @apply w-full h-full object-cover transition-transform duration-[900ms] ease-out; }
+  .group:hover .frame img, .frame:hover img { @apply scale-[1.04]; }
+}
+
+@layer utilities {
+  /* Rotating barber-pole stripe */
+  .barber-pole {
+    background-image: repeating-linear-gradient(
+      45deg,
+      #c65d3b 0, #c65d3b 14px,
+      #f4eee1 14px, #f4eee1 28px,
+      #2c4a3c 28px, #2c4a3c 42px,
+      #f4eee1 42px, #f4eee1 56px
+    );
+    background-size: 100% 56px;
+  }
+  /* Subtle paper grain */
+  .grain {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+  }
+  /* Dark readable scrim over a photo (pine tint, darker at the foot) */
+  .scrim-hero {
+    background:
+      linear-gradient(180deg, rgba(16,26,21,0.55) 0%, rgba(16,26,21,0.35) 40%, rgba(16,26,21,0.92) 100%),
+      linear-gradient(90deg, rgba(16,26,21,0.7) 0%, rgba(16,26,21,0.15) 70%);
+  }
+  .scrim-band {
+    background: linear-gradient(90deg, rgba(16,26,21,0.92) 0%, rgba(16,26,21,0.55) 55%, rgba(16,26,21,0.2) 100%);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .animate-fade-up, .animate-fade-in, .animate-scale-in, .animate-float, .animate-slow-zoom, .animate-pole {
+      animation: none !important;
+    }
+    html { scroll-behavior: auto; }
+  }
+}
