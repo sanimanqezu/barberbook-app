@@ -5,6 +5,7 @@ import { connectDB } from './config/db';
 import { Service, DEFAULT_SERVICES } from './models/Service';
 import { Client } from './models/Client';
 import { Barber } from './models/Barber';
+import { Appointment, DEPOSIT_AMOUNT } from './models/Appointment';
 import { startReminderWorker } from './worker/reminders';
 import { isStub } from './integrations/integrationClient';
 
@@ -67,6 +68,36 @@ const seedBarbers = async () => {
   }
 };
 
+/** Seed a few demo clients + today's appointments on a brand-new (empty) DB,
+ *  so a fresh deployment shows a live queue instead of empty dashboards.
+ *  Only runs when there are no clients yet, so real usage is never touched. */
+const seedSampleData = async () => {
+  if ((await Client.countDocuments()) > 0) return;
+  const [musa, katlego] = await Promise.all([
+    Barber.findOne({ name: 'Musa' }),
+    Barber.findOne({ name: 'Katlego' }),
+  ]);
+  if (!musa || !katlego) return;
+
+  const clients = await Client.insertMany([
+    { fullName: 'Thabo Mokoena', phone: '082 123 4567', email: 'thabo@example.com', preferredService: 'Fade' },
+    { fullName: 'Sipho Khumalo', phone: '084 345 6789', email: 'sipho@example.com', preferredService: 'Fade + Beard' },
+    { fullName: 'Lwazi Zulu', phone: '071 456 7890', email: 'lwazi@example.com', preferredService: 'Beard Trim' },
+  ]);
+
+  const now = Date.now();
+  const paidDeposit = { amount: DEPOSIT_AMOUNT, status: 'Paid' as const, reference: 'SEED' };
+  await Appointment.insertMany([
+    { client: clients[0]._id, serviceName: 'Fade', servicePrice: 90, barber: 'Musa', barberId: musa._id,
+      date: new Date(now + 60 * 60000), status: 'Booked', deposit: paidDeposit },
+    { client: clients[1]._id, serviceName: 'Fade + Beard', servicePrice: 140, barber: 'Katlego', barberId: katlego._id,
+      date: new Date(now + 90 * 60000), status: 'Booked', deposit: paidDeposit },
+    { client: clients[2]._id, serviceName: 'Beard Trim', servicePrice: 50, barber: 'Musa', barberId: musa._id,
+      date: new Date(now - 26 * 60 * 60000), status: 'Completed', deposit: paidDeposit },
+  ]);
+  console.log('💈 Seeded demo clients + appointments (fresh DB)');
+};
+
 /**
  * Earlier versions made `phone` unique. We now allow the same phone to book
  * again on a new visit, so drop that legacy index if it's still around.
@@ -83,6 +114,7 @@ const dropLegacyPhoneIndex = async () => {
 connectDB(MONGODB_URI).then(async () => {
   await seedServices();
   await seedBarbers();
+  await seedSampleData();
   await dropLegacyPhoneIndex();
   startReminderWorker();
   app.listen(PORT, () => console.log(`🚀 BarberBook API running on port ${PORT}`));
