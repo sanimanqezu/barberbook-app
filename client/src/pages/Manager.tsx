@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ChevronDown, LogOut } from 'lucide-react';
 import {
   getMgrKey, setMgrKey, clearMgrKey, checkManager,
   getStaffToken, setStaffToken, clearStaffToken,
@@ -13,7 +14,7 @@ import {
 import type {
   ManagerStats, QueueRow, Service, Barber, BarberClient, BarberOption, DayOff,
 } from '../types';
-import { BarberPole, Chair, Check, Scissors, Clock, Users, CalendarClock } from '../art/Icons';
+import { BarberPole, Chair, Check, Scissors, Clock, Users, CalendarClock, Mail } from '../art/Icons';
 import NotificationBell from '../components/NotificationBell';
 
 export default function Manager() {
@@ -126,6 +127,91 @@ function PortalHeader({ title, subtitle, bell, onLogout }: {
 const fmtTime = (d: string) =>
   new Date(d).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
+/* ----------------------------------------------------- admin nav + profile -- */
+
+type AdminView = 'queue' | 'walkin' | 'barbers';
+
+function AdminProfileMenu({ onLogout }: { onLogout: () => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onDoc = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDoc); document.removeEventListener('keydown', onKey); };
+  }, []);
+
+  return (
+    <div className="relative" ref={ref}>
+      <button onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}
+        className="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-full hover:bg-cream/10 transition">
+        <span className="grid place-items-center w-8 h-8 rounded-full bg-gold text-cream text-sm font-bold">BB</span>
+        <span className="hidden sm:inline text-sm font-bold text-cream">Barber Book</span>
+        <ChevronDown className={`w-4 h-4 text-cream/60 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div role="menu" className="absolute right-0 mt-2 w-64 bg-white rounded-2xl shadow-lift border border-ink/5 overflow-hidden z-50 animate-scale-in origin-top-right">
+          <div className="flex items-center gap-3 px-4 py-4 bg-cream-dark/30 border-b border-ink/5">
+            <span className="grid place-items-center w-10 h-10 rounded-full bg-gold text-cream font-bold shrink-0">BB</span>
+            <div className="min-w-0">
+              <div className="font-bold text-ink truncate">Barber Book</div>
+              <div className="text-[11px] uppercase tracking-widest text-gold-dark font-bold">Manager</div>
+            </div>
+          </div>
+          <div className="px-4 py-3 text-sm text-ink/70">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Mail className="w-4 h-4 text-ink/40 shrink-0" />
+              <span className="truncate">admin@barberbook.co.za</span>
+            </div>
+          </div>
+          <button onClick={() => { setOpen(false); onLogout(); }} role="menuitem"
+            className="w-full flex items-center gap-2.5 px-4 py-3.5 text-sm font-bold text-barber-red border-t border-ink/5 hover:bg-barber-red/5 transition">
+            <LogOut className="w-4 h-4" /> Sign out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AdminNav({ view, setView, bell, onLogout }: {
+  view: AdminView; setView: (v: AdminView) => void; bell: React.ReactNode; onLogout: () => void;
+}) {
+  const items: { key: AdminView; label: string; Icon: typeof Clock }[] = [
+    { key: 'queue', label: 'Queue', Icon: Clock },
+    { key: 'walkin', label: 'Walk-in', Icon: Chair },
+    { key: 'barbers', label: 'Barbers', Icon: Users },
+  ];
+  return (
+    <header className="bg-ink text-cream sticky top-0 z-40">
+      <div className="wrap flex items-center gap-3 sm:gap-6 py-4">
+        <div className="flex items-center gap-2.5 shrink-0">
+          <BarberPole className="w-4 h-11" />
+          <div className="leading-tight">
+            <div className="font-display text-2xl tracking-widest">BARBERBOOK</div>
+            <div className="text-cream/40 text-[10px] uppercase tracking-widest">Manager deck</div>
+          </div>
+        </div>
+        <nav className="flex items-center gap-1">
+          {items.map(({ key, label, Icon }) => (
+            <button key={key} onClick={() => setView(key)}
+              className={`flex items-center gap-1.5 px-3 py-2 rounded-full text-sm font-bold uppercase tracking-wider transition ${view === key ? 'bg-gold text-ink' : 'text-cream/60 hover:text-cream hover:bg-cream/10'}`}>
+              <Icon className="w-4 h-4" /> <span className="hidden sm:inline">{label}</span>
+            </button>
+          ))}
+        </nav>
+        <div className="ml-auto flex items-center gap-3">
+          {bell}
+          <AdminProfileMenu onLogout={onLogout} />
+        </div>
+      </div>
+    </header>
+  );
+}
+
 /* -------------------------------------------------------- admin dashboard -- */
 
 function AdminDashboard({ onLogout }: { onLogout: () => void }) {
@@ -136,6 +222,7 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
   const [barberOpts, setBarberOpts] = useState<BarberOption[]>([]);
   const [roster, setRoster] = useState<Barber[]>([]);
   const [reassign, setReassign] = useState<QueueRow[]>([]);
+  const [view, setView] = useState<AdminView>('queue');
   const [tab, setTab] = useState<'queue' | 'all'>('queue');
   const [note, setNote] = useState('');
 
@@ -219,135 +306,138 @@ function AdminDashboard({ onLogout }: { onLogout: () => void }) {
 
   return (
     <div className="bg-cream-dark/30 min-h-screen">
-      <PortalHeader title="MANAGER DECK" subtitle="Live queue, roster & reassignments - refreshes every 20s"
+      <AdminNav view={view} setView={setView}
         bell={<NotificationBell fetchItems={mgrNotifications} markRead={mgrMarkRead} tone="dark" />} onLogout={onLogout} />
 
       <div className="wrap py-8 space-y-8">
         {note && <div className="chip bg-green-600/15 text-green-700"><Check className="w-4 h-4" /> {note}</div>}
 
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-          <Stat label="In queue now" value={queue.length} accent />
-          <Stat label="Booked today" value={stats?.todays ?? '-'} />
-          <Stat label="Completed today" value={stats?.completedToday ?? '-'} />
-          <Stat label="No-shows today" value={stats?.noShowToday ?? '-'} />
-          <Stat label="Total clients" value={stats?.totalClients ?? '-'} />
-        </div>
-
-        {/* REASSIGNMENT NEEDED */}
-        {reassign.length > 0 && (
-          <div className="card p-5 border-l-4 border-barber-red">
-            <h2 className="text-2xl mb-1">NEEDS A NEW BARBER</h2>
-            <p className="text-ink/50 text-sm mb-4">A barber marked a day off. These customers haven't picked a replacement yet.</p>
-            <div className="space-y-3">
-              {reassign.map((r) => (
-                <div key={r._id} className="flex flex-wrap items-center gap-3 bg-cream-dark/30 rounded-xl p-3">
-                  <div className="flex-1 min-w-[10rem]">
-                    <div className="font-semibold">{r.client?.fullName || r.forName || 'Customer'} <span className="text-ink/40 text-sm">{r.client?.phone}</span></div>
-                    <div className="text-sm text-ink/60">{r.serviceName} - was with {r.barber} - {fmtTime(r.date)}</div>
-                  </div>
-                  <select className="input !py-2 !w-auto" value={pick[r._id] || ''} onChange={(e) => setPick((p) => ({ ...p, [r._id]: e.target.value }))}>
-                    <option value="">Pick barber...</option>
-                    {barberOpts.map((b) => <option key={b.id}>{b.name}</option>)}
-                  </select>
-                  <button className="btn-gold !py-2 !px-4 text-sm" disabled={!pick[r._id]} onClick={() => doAssign(r)}>Assign</button>
-                </div>
-              ))}
+        {/* ---------------------------------------------------------- QUEUE -- */}
+        {view === 'queue' && (
+          <>
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+              <Stat label="In queue now" value={queue.length} accent />
+              <Stat label="Booked today" value={stats?.todays ?? '-'} />
+              <Stat label="Completed today" value={stats?.completedToday ?? '-'} />
+              <Stat label="No-shows today" value={stats?.noShowToday ?? '-'} />
+              <Stat label="Total clients" value={stats?.totalClients ?? '-'} />
             </div>
+
+            {/* REASSIGNMENT NEEDED */}
+            {reassign.length > 0 && (
+              <div className="card p-5 border-l-4 border-barber-red">
+                <h2 className="text-2xl mb-1">NEEDS A NEW BARBER</h2>
+                <p className="text-ink/50 text-sm mb-4">A barber marked a day off. These customers haven't picked a replacement yet.</p>
+                <div className="space-y-3">
+                  {reassign.map((r) => (
+                    <div key={r._id} className="flex flex-wrap items-center gap-3 bg-cream-dark/30 rounded-xl p-3">
+                      <div className="flex-1 min-w-[10rem]">
+                        <div className="font-semibold">{r.client?.fullName || r.forName || 'Customer'} <span className="text-ink/40 text-sm">{r.client?.phone}</span></div>
+                        <div className="text-sm text-ink/60">{r.serviceName} - was with {r.barber} - {fmtTime(r.date)}</div>
+                      </div>
+                      <select className="input !py-2 !w-auto" value={pick[r._id] || ''} onChange={(e) => setPick((p) => ({ ...p, [r._id]: e.target.value }))}>
+                        <option value="">Pick barber...</option>
+                        {barberOpts.map((b) => <option key={b.id}>{b.name}</option>)}
+                      </select>
+                      <button className="btn-gold !py-2 !px-4 text-sm" disabled={!pick[r._id]} onClick={() => doAssign(r)}>Assign</button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div>
+              <div className="flex gap-2 mb-4">
+                <button onClick={() => setTab('queue')} className={`chip ${tab === 'queue' ? 'bg-gold text-ink' : 'bg-white text-ink/60'}`}>Today's queue</button>
+                <button onClick={() => setTab('all')} className={`chip ${tab === 'all' ? 'bg-gold text-ink' : 'bg-white text-ink/60'}`}>All appointments</button>
+              </div>
+              <div className="space-y-3">
+                {rows.length === 0 && <div className="card p-8 text-center text-ink/50">Nothing here yet.</div>}
+                {rows.map((a) => (
+                  <div key={a._id} className="card p-4 flex flex-wrap items-center gap-4">
+                    {tab === 'queue' && (
+                      <div className="w-12 h-12 rounded-xl bg-ink text-gold grid place-items-center font-display text-2xl">#{a.position}</div>
+                    )}
+                    <div className="flex-1 min-w-[10rem]">
+                      <div className="font-semibold">
+                        {a.forName || a.client?.fullName || 'Walk-in'}
+                        {a.forName && <span className="text-ink/40 text-sm"> (w/ {a.client?.fullName})</span>}
+                        <span className="text-ink/40 text-sm"> - {a.client?.phone}</span>
+                      </div>
+                      <div className="text-sm text-ink/60">{a.serviceName} - {a.barber} - {fmtTime(a.date)}</div>
+                    </div>
+                    <span className={`chip ${a.deposit.status === 'Paid' ? 'bg-green-600/15 text-green-700' : a.deposit.status === 'Forfeited' ? 'bg-barber-red/15 text-barber-red' : 'bg-ink/10 text-ink/50'}`}>
+                      R{a.deposit.amount} {a.deposit.status}
+                    </span>
+                    {a.status === 'Booked' ? (
+                      <div className="flex gap-2">
+                        <button className="btn-gold !py-1.5 !px-3 text-xs" onClick={() => act(() => markComplete(a._id), 'Marked complete')}>Done</button>
+                        <button className="btn-ghost !py-1.5 !px-3 text-xs" onClick={() => act(() => markNoShow(a._id), 'Marked no-show')}>No-show</button>
+                        <button className="link-danger text-xs" onClick={() => act(() => cancelAppt(a._id), 'Cancelled')}>Cancel</button>
+                      </div>
+                    ) : (
+                      <span className="chip bg-ink/5 text-ink/50">{a.status}</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+
+        {/* --------------------------------------------------------- WALK-IN -- */}
+        {view === 'walkin' && (
+          <div className="card p-6 max-w-lg">
+            <div className="flex items-center gap-2 mb-1">
+              <Chair className="w-7 h-7 text-gold-dark" />
+              <h2 className="text-3xl">ADD WALK-IN</h2>
+            </div>
+            <p className="text-ink/50 text-sm mb-4">Deposit is marked paid in-shop. Creates the client if new.</p>
+            <form onSubmit={submitWalkIn} className="space-y-3">
+              <div><label className="label">Name</label><input className="input" value={wName} onChange={(e) => setWName(e.target.value)} required /></div>
+              <div><label className="label">Phone</label><input className="input" value={wPhone} onChange={(e) => setWPhone(e.target.value)} required placeholder="082 123 4567" /></div>
+              <div><label className="label">Service</label>
+                <select className="input" value={wService} onChange={(e) => setWService(e.target.value)}>
+                  {services.map((s) => <option key={s._id} value={s._id}>{s.name} - R{s.price}</option>)}
+                </select></div>
+              <div><label className="label">Barber</label>
+                <select className="input" value={wBarber} onChange={(e) => setWBarber(e.target.value)}>
+                  <option>Any barber</option>
+                  {barberOpts.map((b) => <option key={b.id}>{b.name}</option>)}
+                </select></div>
+              <button className="btn-ink w-full" disabled={wBusy}>{wBusy ? 'Adding...' : '+ Add to queue'}</button>
+            </form>
           </div>
         )}
 
-        <div className="grid lg:grid-cols-[1.6fr_1fr] gap-8 items-start">
-          {/* QUEUE / APPTS */}
-          <div>
-            <div className="flex gap-2 mb-4">
-              <button onClick={() => setTab('queue')} className={`chip ${tab === 'queue' ? 'bg-gold text-ink' : 'bg-white text-ink/60'}`}>Today's queue</button>
-              <button onClick={() => setTab('all')} className={`chip ${tab === 'all' ? 'bg-gold text-ink' : 'bg-white text-ink/60'}`}>All appointments</button>
+        {/* --------------------------------------------------------- BARBERS -- */}
+        {view === 'barbers' && (
+          <div className="card p-6 max-w-xl">
+            <div className="flex items-center gap-2 mb-1">
+              <Users className="w-7 h-7 text-gold-dark" />
+              <h2 className="text-3xl">BARBERS</h2>
             </div>
-            <div className="space-y-3">
-              {rows.length === 0 && <div className="card p-8 text-center text-ink/50">Nothing here yet.</div>}
-              {rows.map((a) => (
-                <div key={a._id} className="card p-4 flex flex-wrap items-center gap-4">
-                  {tab === 'queue' && (
-                    <div className="w-12 h-12 rounded-xl bg-ink text-gold grid place-items-center font-display text-2xl">#{a.position}</div>
-                  )}
-                  <div className="flex-1 min-w-[10rem]">
-                    <div className="font-semibold">
-                      {a.forName || a.client?.fullName || 'Walk-in'}
-                      {a.forName && <span className="text-ink/40 text-sm"> (w/ {a.client?.fullName})</span>}
-                      <span className="text-ink/40 text-sm"> - {a.client?.phone}</span>
-                    </div>
-                    <div className="text-sm text-ink/60">{a.serviceName} - {a.barber} - {fmtTime(a.date)}</div>
+            <p className="text-ink/50 text-sm mb-4">They sign in with their email + last 5 digits of their phone.</p>
+            <div className="space-y-2 mb-4">
+              {roster.map((b) => (
+                <div key={b.id} className="flex items-center gap-2 bg-cream-dark/30 rounded-xl px-3 py-2">
+                  <div className="flex-1 min-w-0">
+                    <div className={`font-semibold ${b.active ? '' : 'text-ink/40 line-through'}`}>{b.name}</div>
+                    <div className="text-[11px] text-ink/40 truncate">{b.email} - {b.phone}</div>
                   </div>
-                  <span className={`chip ${a.deposit.status === 'Paid' ? 'bg-green-600/15 text-green-700' : a.deposit.status === 'Forfeited' ? 'bg-barber-red/15 text-barber-red' : 'bg-ink/10 text-ink/50'}`}>
-                    R{a.deposit.amount} {a.deposit.status}
-                  </span>
-                  {a.status === 'Booked' ? (
-                    <div className="flex gap-2">
-                      <button className="btn-gold !py-1.5 !px-3 text-xs" onClick={() => act(() => markComplete(a._id), 'Marked complete')}>Done</button>
-                      <button className="btn-ghost !py-1.5 !px-3 text-xs" onClick={() => act(() => markNoShow(a._id), 'Marked no-show')}>No-show</button>
-                      <button className="link-danger text-xs" onClick={() => act(() => cancelAppt(a._id), 'Cancelled')}>Cancel</button>
-                    </div>
-                  ) : (
-                    <span className="chip bg-ink/5 text-ink/50">{a.status}</span>
-                  )}
+                  <button className="link text-xs" onClick={() => toggleBarber(b)}>{b.active ? 'Deactivate' : 'Reactivate'}</button>
                 </div>
               ))}
+              {roster.length === 0 && <p className="text-ink/40 text-sm">No barbers yet.</p>}
             </div>
+            <form onSubmit={submitBarber} className="space-y-2 border-t border-ink/10 pt-4">
+              <input className="input !py-2" placeholder="Name" value={bName} onChange={(e) => setBName(e.target.value)} required />
+              <input className="input !py-2" placeholder="Email" value={bEmail} onChange={(e) => setBEmail(e.target.value)} required />
+              <input className="input !py-2" placeholder="Phone (082 123 4567)" value={bPhone} onChange={(e) => setBPhone(e.target.value)} required />
+              <button className="btn-gold w-full !py-2 text-sm" disabled={bBusy}>{bBusy ? 'Adding...' : '+ Add barber'}</button>
+            </form>
           </div>
-
-          {/* SIDEBAR */}
-          <div className="space-y-6 lg:sticky lg:top-6">
-            {/* WALK-IN */}
-            <div className="card p-6">
-              <div className="flex items-center gap-2 mb-1">
-                <Chair className="w-7 h-7 text-gold-dark" />
-                <h2 className="text-3xl">ADD WALK-IN</h2>
-              </div>
-              <p className="text-ink/50 text-sm mb-4">Deposit is marked paid in-shop. Creates the client if new.</p>
-              <form onSubmit={submitWalkIn} className="space-y-3">
-                <div><label className="label">Name</label><input className="input" value={wName} onChange={(e) => setWName(e.target.value)} required /></div>
-                <div><label className="label">Phone</label><input className="input" value={wPhone} onChange={(e) => setWPhone(e.target.value)} required placeholder="082 123 4567" /></div>
-                <div><label className="label">Service</label>
-                  <select className="input" value={wService} onChange={(e) => setWService(e.target.value)}>
-                    {services.map((s) => <option key={s._id} value={s._id}>{s.name} - R{s.price}</option>)}
-                  </select></div>
-                <div><label className="label">Barber</label>
-                  <select className="input" value={wBarber} onChange={(e) => setWBarber(e.target.value)}>
-                    <option>Any barber</option>
-                    {barberOpts.map((b) => <option key={b.id}>{b.name}</option>)}
-                  </select></div>
-                <button className="btn-ink w-full" disabled={wBusy}>{wBusy ? 'Adding...' : '+ Add to queue'}</button>
-              </form>
-            </div>
-
-            {/* BARBERS */}
-            <div className="card p-6">
-              <div className="flex items-center gap-2 mb-1">
-                <Users className="w-7 h-7 text-gold-dark" />
-                <h2 className="text-3xl">BARBERS</h2>
-              </div>
-              <p className="text-ink/50 text-sm mb-4">They sign in with their email + last 5 digits of their phone.</p>
-              <div className="space-y-2 mb-4">
-                {roster.map((b) => (
-                  <div key={b.id} className="flex items-center gap-2 bg-cream-dark/30 rounded-xl px-3 py-2">
-                    <div className="flex-1 min-w-0">
-                      <div className={`font-semibold ${b.active ? '' : 'text-ink/40 line-through'}`}>{b.name}</div>
-                      <div className="text-[11px] text-ink/40 truncate">{b.email} - {b.phone}</div>
-                    </div>
-                    <button className="link text-xs" onClick={() => toggleBarber(b)}>{b.active ? 'Deactivate' : 'Reactivate'}</button>
-                  </div>
-                ))}
-                {roster.length === 0 && <p className="text-ink/40 text-sm">No barbers yet.</p>}
-              </div>
-              <form onSubmit={submitBarber} className="space-y-2 border-t border-ink/10 pt-4">
-                <input className="input !py-2" placeholder="Name" value={bName} onChange={(e) => setBName(e.target.value)} required />
-                <input className="input !py-2" placeholder="Email" value={bEmail} onChange={(e) => setBEmail(e.target.value)} required />
-                <input className="input !py-2" placeholder="Phone (082 123 4567)" value={bPhone} onChange={(e) => setBPhone(e.target.value)} required />
-                <button className="btn-gold w-full !py-2 text-sm" disabled={bBusy}>{bBusy ? 'Adding...' : '+ Add barber'}</button>
-              </form>
-            </div>
-          </div>
-        </div>
+        )}
       </div>
     </div>
   );
