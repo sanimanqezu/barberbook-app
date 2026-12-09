@@ -1,0 +1,19 @@
+# Dependencies
+**/node_modules/
+
+# Builds
+**/dist/
+
+# Env files (never commit secrets / connection strings)
+**/.env
+
+# Logs & OS
+*.log
+.DS_Store
+
+# Editors
+.idea/
+
+# Taste-skill scratch & screenshots
+**/.taste-skill/
+**/shots/
