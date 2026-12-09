@@ -1,15 +1,24 @@
 /**
  * Reuses the portfolio-api's email (Brevo) and payment (Paystack) modules
- * through its secured integration bridge. When the bridge is not configured
- * (INTEGRATION_URL / INTEGRATION_API_KEY unset), it falls back to a dev stub:
- * emails are logged to the console and payments are simulated, so BarberBook
- * runs end-to-end without the Spring monolith running.
+ * through its secured integration bridge.
+ *
+ * Two layers of safety so BarberBook always stays up:
+ *  1. If the bridge is not configured (INTEGRATION_URL / INTEGRATION_API_KEY
+ *     unset) it runs in dev-stub mode: emails log to the console, payments are
+ *     simulated.
+ *  2. If the bridge IS configured but portfolio-api is down, slow or errors,
+ *     each call quietly falls back to the same stub behaviour instead of
+ *     throwing, so a customer can still book. Set INTEGRATION_STRICT=true to
+ *     turn that off and surface bridge errors instead.
  */
 
 const INTEGRATION_URL = process.env.INTEGRATION_URL || '';
 const INTEGRATION_API_KEY = process.env.INTEGRATION_API_KEY || '';
 const CURRENCY = process.env.CURRENCY || 'ZAR';
+const STRICT = (process.env.INTEGRATION_STRICT || '').toLowerCase() === 'true';
+const TIMEOUT_MS = Number(process.env.INTEGRATION_TIMEOUT_MS || 8000);
 
+/** True when no bridge is configured at all (pure dev-stub mode). */
 export const isStub = (): boolean => !INTEGRATION_URL || !INTEGRATION_API_KEY;
 
 export interface EmailMessage {
@@ -35,21 +44,47 @@ const headers = () => ({
   'X-API-Key': INTEGRATION_API_KEY,
 });
 
-/** Send an email via the bridge (-> portfolio-api EmailService), or log it in stub mode. */
-export const sendEmail = async (msg: EmailMessage): Promise<void> => {
-  if (isStub()) {
-    console.log(`\n📧 [stub email] to: ${msg.to}\n   subject: ${msg.subject}\n   ${msg.text || stripHtml(msg.html)}\n`);
-    return;
+/** fetch with a timeout, so a hung portfolio-api can't stall a booking. */
+const bridgeFetch = async (path: string, init: RequestInit): Promise<Response> => {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  try {
+    return await fetch(`${INTEGRATION_URL}${path}`, { ...init, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
   }
-  const res = await fetch(`${INTEGRATION_URL}/integrations/email`, {
-    method: 'POST',
-    headers: headers(),
-    body: JSON.stringify(msg),
-  });
-  if (!res.ok) throw new Error(`Email bridge failed: ${res.status} ${await safeText(res)}`);
 };
 
-/** Start a Paystack checkout via the bridge, or simulate one in stub mode. */
+const stubReference = () =>
+  'STUB-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+
+const logStubEmail = (msg: EmailMessage, reason?: string) =>
+  console.log(
+    `\n📧 [stub email${reason ? ` - ${reason}` : ''}] to: ${msg.to}\n` +
+    `   subject: ${msg.subject}\n   ${msg.text || stripHtml(msg.html)}\n`
+  );
+
+/** Send an email via the bridge (-> portfolio-api EmailService); stub/fall back otherwise. */
+export const sendEmail = async (msg: EmailMessage): Promise<void> => {
+  if (isStub()) {
+    logStubEmail(msg);
+    return;
+  }
+  try {
+    const res = await bridgeFetch('/integrations/email', {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify(msg),
+    });
+    if (!res.ok) throw new Error(`Email bridge failed: ${res.status} ${await safeText(res)}`);
+  } catch (err) {
+    if (STRICT) throw err;
+    console.warn(`⚠️  Email bridge unavailable - logging instead (${errMsg(err)})`);
+    logStubEmail(msg, 'bridge down');
+  }
+};
+
+/** Start a Paystack checkout via the bridge; simulate one if stub or bridge is down. */
 export const initializePayment = async (args: {
   email: string;
   amount: number;
@@ -57,37 +92,49 @@ export const initializePayment = async (args: {
   metadata?: Record<string, string>;
 }): Promise<InitializeResult> => {
   if (isStub()) {
-    const reference = 'STUB-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
-    return { authorizationUrl: null, reference, stub: true };
+    return { authorizationUrl: null, reference: stubReference(), stub: true };
   }
-  const res = await fetch(`${INTEGRATION_URL}/integrations/payments/initialize`, {
-    method: 'POST',
-    headers: headers(),
-    body: JSON.stringify({ ...args, currency: CURRENCY }),
-  });
-  if (!res.ok) throw new Error(`Payment bridge failed: ${res.status} ${await safeText(res)}`);
-  const data = (await res.json()) as { authorizationUrl: string; reference: string };
-  return { authorizationUrl: data.authorizationUrl, reference: data.reference, stub: false };
+  try {
+    const res = await bridgeFetch('/integrations/payments/initialize', {
+      method: 'POST',
+      headers: headers(),
+      body: JSON.stringify({ ...args, currency: CURRENCY }),
+    });
+    if (!res.ok) throw new Error(`Payment bridge failed: ${res.status} ${await safeText(res)}`);
+    const data = (await res.json()) as { authorizationUrl: string; reference: string };
+    return { authorizationUrl: data.authorizationUrl, reference: data.reference, stub: false };
+  } catch (err) {
+    if (STRICT) throw err;
+    console.warn(`⚠️  Payment bridge unavailable - simulating payment (${errMsg(err)})`);
+    return { authorizationUrl: null, reference: stubReference(), stub: true };
+  }
 };
 
-/** Verify a payment via the bridge, or honour the stub result. */
+/** Verify a payment via the bridge; honour the stub result if stub or bridge is down. */
 export const verifyPayment = async (
   reference: string,
   stubPaid = true
 ): Promise<VerifyResult> => {
-  if (isStub()) {
+  if (isStub() || reference.startsWith('STUB-')) {
     return { paid: stubPaid, reference };
   }
-  const res = await fetch(
-    `${INTEGRATION_URL}/integrations/payments/verify/${encodeURIComponent(reference)}`,
-    { headers: headers() }
-  );
-  if (!res.ok) throw new Error(`Verify bridge failed: ${res.status} ${await safeText(res)}`);
-  const data = (await res.json()) as { paid: boolean; reference: string };
-  return { paid: data.paid, reference: data.reference ?? reference };
+  try {
+    const res = await bridgeFetch(
+      `/integrations/payments/verify/${encodeURIComponent(reference)}`,
+      { headers: headers() }
+    );
+    if (!res.ok) throw new Error(`Verify bridge failed: ${res.status} ${await safeText(res)}`);
+    const data = (await res.json()) as { paid: boolean; reference: string };
+    return { paid: data.paid, reference: data.reference ?? reference };
+  } catch (err) {
+    if (STRICT) throw err;
+    console.warn(`⚠️  Verify bridge unavailable - honouring stub result (${errMsg(err)})`);
+    return { paid: stubPaid, reference };
+  }
 };
 
 const stripHtml = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const errMsg = (err: unknown) => (err instanceof Error ? err.message : String(err));
 const safeText = async (res: Response) => {
   try {
     return await res.text();
