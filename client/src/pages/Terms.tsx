@@ -83,7 +83,7 @@ export default function Terms() {
         </Clause>
 
         <div className="card p-6 mt-10 text-sm text-ink/60">
-          Questions about these terms? Speak to the shop in person during trading hours (Mon–Sat, 08:00–18:00, eMondlo).
+          Questions about these terms? Speak to the shop in person during trading hours (Mon-Sat, 08:00-18:00, eMondlo).
         </div>
 
         <div className="mt-10">

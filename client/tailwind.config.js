@@ -4,11 +4,11 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Pine green near-black — brand dark (nav, hero, footer, text)
+        // Pine green near-black - brand dark (nav, hero, footer, text)
         ink: { DEFAULT: '#18241e', 900: '#101a15', 800: '#20352b', 700: '#2c4a3c' },
         // Warm bone
         cream: { DEFAULT: '#f4eee1', dark: '#e5d8c2' },
-        // Terracotta / clay — the accent (token kept named "gold")
+        // Terracotta / clay - the accent (token kept named "gold")
         gold: { DEFAULT: '#c65d3b', light: '#dc7e5d', dark: '#9c4526' },
         // Functional accents
         barber: { red: '#a83228', blue: '#35637a' },

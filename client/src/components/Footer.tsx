@@ -17,7 +17,7 @@ export default function Footer() {
         </div>
         <div className="text-sm">
           <div className="font-bold text-cream uppercase tracking-widest mb-3">Visit</div>
-          <p className="flex items-center gap-2"><Clock className="w-4 h-4 text-gold-light" /> Mon–Sat · 08:00–18:00</p>
+          <p className="flex items-center gap-2"><Clock className="w-4 h-4 text-gold-light" /> Mon-Sat · 08:00-18:00</p>
           <p className="flex items-center gap-2 mt-1.5"><MapPin className="w-4 h-4 text-gold-light" /> eMondlo · Vryheid, KZN</p>
         </div>
         <div className="text-sm">
