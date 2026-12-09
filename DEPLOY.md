@@ -19,25 +19,32 @@ so the live site shows a working queue the moment it boots.
 
 ## 2. API - Render (free web service)
 
+Secrets come from the private **portfolio-secrets** vault, so you set just ONE env var here.
+
 1. Push is already done: repo is <https://github.com/sanimanqezu/barberbook-app>.
-2. In Render: **New -> Blueprint** -> pick `barberbook-app`. It reads `render.yaml`.
-3. Set these env vars (the blueprint marks them as "set in dashboard"):
+2. In the vault (`portfolio-secrets`), put BarberBook's real values in and distribute them:
+   ```bash
+   cp secrets/barberbook.env.example secrets/barberbook.env   # fill in MONGODB_URI, AUTH_SECRET, MANAGER_KEY, APP_BASE_URL...
+   npm run seal
+   npm run distribute barberbook        # copies the encrypted file to barberflow/server/secrets.env.age
+   ```
+   Then commit & push `server/secrets.env.age` in this repo (it's encrypted - safe to commit).
+3. In Render: **New -> Blueprint** -> pick `barberbook-app`. It reads `render.yaml`.
+4. Set the one env var the blueprint asks for:
 
    | Key | Value |
    |-----|-------|
-   | `MONGODB_URI` | the Atlas string from step 1 |
-   | `AUTH_SECRET` | a long random string - generate your own (below) |
-   | `MANAGER_KEY` | your real manager password (replaces the demo `barber-admin`) |
-   | `APP_BASE_URL` | your Vercel URL (fill in after step 3) |
+   | `AGE_KEY` | the full contents of your vault's `age-key.txt` |
 
-   Generate a strong `AUTH_SECRET` locally and paste the output into Render (never commit it):
+   The start step runs `load-secrets.sh`, which decrypts `secrets.env.age` into a `.env` with
+   everything else (`MONGODB_URI`, `AUTH_SECRET`, `MANAGER_KEY`, `APP_BASE_URL`, `INTEGRATION_*`).
 
-   ```bash
-   node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
-   ```
-
-4. Deploy. When it's live, note the URL, e.g. `https://barberbook-api.onrender.com`.
+5. Deploy. When it's live, note the URL, e.g. `https://barberbook-api.onrender.com`.
    Opening it should return `{"status":"ok","service":"BarberBook API", ...}`.
+
+> Don't have the vault set up yet? If `AGE_KEY` is unset, `load-secrets.sh` skips and the app
+> uses plain host env vars instead - so you can still set `MONGODB_URI` etc. by hand in the
+> dashboard as a fallback.
 
 > Free Render services sleep after ~15 min idle (cold start on the next hit).
 > Add the API URL to UptimeRobot to keep it warm, like the other portfolio apps.

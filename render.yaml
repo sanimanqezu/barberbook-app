@@ -1,6 +1,13 @@
 # Render blueprint for the BarberBook API (Express + MongoDB).
 # In Render: New -> Blueprint -> pick the barberbook-app repo. It reads this file.
-# Then set the three secret env vars (marked sync:false) in the dashboard.
+#
+# Secrets come from the private portfolio-secrets vault: you set ONE env var here,
+# AGE_KEY, and the start step decrypts server/secrets.env.age into a .env with
+# everything else (MONGODB_URI, AUTH_SECRET, MANAGER_KEY, APP_BASE_URL, INTEGRATION_*).
+#
+# Before the first deploy, in the vault: fill secrets/barberbook.env -> npm run seal
+# -> npm run distribute barberbook -> commit & push server/secrets.env.age here.
+# If AGE_KEY is unset, load-secrets.sh skips and the app uses any host env vars instead.
 services:
   - type: web
     name: barberbook-api
@@ -8,28 +15,10 @@ services:
     rootDir: server
     plan: free
     buildCommand: npm install && npm run build
-    startCommand: npm start
+    startCommand: sh load-secrets.sh && npm start
     healthCheckPath: /
     autoDeploy: true
     envVars:
-      # --- secrets: set these in the Render dashboard ---
-      - key: MONGODB_URI        # your MongoDB Atlas connection string
+      # The ONE secret - the contents of age-key.txt. Unlocks all the rest.
+      - key: AGE_KEY
         sync: false
-      - key: AUTH_SECRET        # long random string (see DEPLOY.md)
-        sync: false
-      - key: MANAGER_KEY        # the real manager password (replaces barber-admin)
-        sync: false
-      - key: APP_BASE_URL       # your Vercel frontend URL, e.g. https://barberbook.vercel.app
-        sync: false
-      # --- integrations: point at portfolio-api for real Brevo + Paystack. ---
-      # If portfolio-api is down/slow, calls auto-fall back to simulated mode so
-      # bookings never break. Leave both unset to run fully simulated.
-      # Set INTEGRATION_STRICT=true to surface bridge errors instead of falling back.
-      - key: INTEGRATION_URL        # e.g. https://portfolio-api.onrender.com
-        sync: false
-      - key: INTEGRATION_API_KEY    # the shared bridge key
-        sync: false
-      - key: SHOP_NAME
-        value: BarberBook
-      - key: CURRENCY
-        value: ZAR
