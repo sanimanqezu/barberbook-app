@@ -3,6 +3,7 @@
 
 # Builds
 **/dist/
+*.tsbuildinfo
 
 # Env files (never commit secrets / connection strings)
 **/.env
