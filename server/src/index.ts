@@ -7,6 +7,7 @@ import { Client } from './models/Client';
 import { Barber } from './models/Barber';
 import { Appointment, DEPOSIT_AMOUNT } from './models/Appointment';
 import { startReminderWorker } from './worker/reminders';
+import { startKeepAlive } from './lib/keepalive';
 import { isStub } from './integrations/integrationClient';
 
 import authRoutes from './routes/authRoutes';
@@ -34,6 +35,9 @@ app.get('/', (_req, res) => {
     integrations: isStub() ? 'stub (email/payment simulated)' : 'portfolio-api bridge',
   });
 });
+
+// Lightweight liveness ping for the keep-alive mesh (does no DB work).
+app.get('/api/ping', (_req, res) => res.json({ ok: true }));
 
 app.use('/api/auth', authRoutes);
 app.use('/api/services', serviceRoutes);
@@ -117,5 +121,6 @@ connectDB(MONGODB_URI).then(async () => {
   await seedSampleData();
   await dropLegacyPhoneIndex();
   startReminderWorker();
+  startKeepAlive();
   app.listen(PORT, () => console.log(`🚀 BarberBook API running on port ${PORT}`));
 });

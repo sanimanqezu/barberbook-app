@@ -22,3 +22,13 @@ services:
       # The ONE secret - the contents of age-key.txt. Unlocks all the rest.
       - key: AGE_KEY
         sync: false
+      # Keep-alive mesh (non-secret): ping the OTHER two backends' /api/ping during
+      # working hours so all three stay warm 09:00-~16:45 and cold after, under the
+      # 750h/month free cap. Window stops at 16:30 so the ~15-min spin-down tail
+      # still ends by ~16:45 (~8h warm/day).
+      - key: KEEPALIVE_PEERS
+        value: https://voice-tool-api-mqcs.onrender.com,https://portfolio-api-dmjl.onrender.com
+      - key: KEEPALIVE_WINDOW
+        value: "09:00-16:30"
+      - key: KEEPALIVE_TZ
+        value: Africa/Johannesburg
