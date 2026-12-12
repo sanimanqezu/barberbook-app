@@ -18,6 +18,17 @@ const CURRENCY = process.env.CURRENCY || 'ZAR';
 const STRICT = (process.env.INTEGRATION_STRICT || '').toLowerCase() === 'true';
 const TIMEOUT_MS = Number(process.env.INTEGRATION_TIMEOUT_MS || 8000);
 
+/**
+ * Whether simulated ("stub") payments may ever be treated as paid. This is a
+ * server-side decision only — it can NEVER be flipped by a client request body.
+ * It is on only outside production AND when ALLOW_PAYMENT_STUB is explicitly
+ * "true". In production a payment is "paid" only when the real provider
+ * (Paystack via the portfolio-api bridge) confirms it.
+ */
+export const PAYMENT_STUB_ALLOWED =
+  process.env.NODE_ENV !== 'production' &&
+  (process.env.ALLOW_PAYMENT_STUB || '').toLowerCase() === 'true';
+
 /** True when no bridge is configured at all (pure dev-stub mode). */
 export const isStub = (): boolean => !INTEGRATION_URL || !INTEGRATION_API_KEY;
 
@@ -110,13 +121,16 @@ export const initializePayment = async (args: {
   }
 };
 
-/** Verify a payment via the bridge; honour the stub result if stub or bridge is down. */
-export const verifyPayment = async (
-  reference: string,
-  stubPaid = true
-): Promise<VerifyResult> => {
+/**
+ * Verify a payment with the provider. The "paid" result is decided ENTIRELY
+ * server-side — never from a client-sent flag. Simulated references and
+ * bridge-down fallbacks only count as paid when PAYMENT_STUB_ALLOWED is set
+ * (dev only), so production always requires a real provider confirmation.
+ */
+export const verifyPayment = async (reference: string): Promise<VerifyResult> => {
   if (isStub() || reference.startsWith('STUB-')) {
-    return { paid: stubPaid, reference };
+    // No real provider in play — trust the simulated result only in dev.
+    return { paid: PAYMENT_STUB_ALLOWED, reference };
   }
   try {
     const res = await bridgeFetch(
@@ -128,8 +142,9 @@ export const verifyPayment = async (
     return { paid: data.paid, reference: data.reference ?? reference };
   } catch (err) {
     if (STRICT) throw err;
-    console.warn(`⚠️  Verify bridge unavailable - honouring stub result (${errMsg(err)})`);
-    return { paid: stubPaid, reference };
+    // Bridge down: do NOT auto-confirm a real payment in production.
+    console.warn(`⚠️  Verify bridge unavailable - cannot confirm payment (${errMsg(err)})`);
+    return { paid: PAYMENT_STUB_ALLOWED, reference };
   }
 };
 

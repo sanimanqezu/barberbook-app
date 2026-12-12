@@ -148,8 +148,9 @@ export const addPeople = async (req: AuthedRequest, res: Response) => {
   }
 };
 
-// POST /api/bookings/:id/confirm   { stubPaid? }
-// Verifies the party's single deposit payment, then books everyone on it.
+// POST /api/bookings/:id/confirm
+// Verifies the party's single deposit payment server-side (via the payment
+// provider), then books everyone on it. The client cannot assert "paid".
 export const confirmBooking = async (req: AuthedRequest, res: Response) => {
   try {
     const appt = await Appointment.findOne({ _id: req.params.id, client: req.clientId });
@@ -164,8 +165,7 @@ export const confirmBooking = async (req: AuthedRequest, res: Response) => {
       return res.json({ status: appt.status, count: group.length, queue: await queueInfo(appt.id) });
     }
 
-    const stubPaid = req.body?.stubPaid !== false; // default true in stub mode
-    const result = await verifyPayment(ref, stubPaid);
+    const result = await verifyPayment(ref);
     if (!result.paid) {
       return res.status(402).json({ message: 'Payment not completed', paid: false });
     }

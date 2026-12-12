@@ -5,7 +5,15 @@ import crypto from 'crypto';
  * lightweight — it pairs with the low-security "last 5 digits of phone" login the
  * barbershop asked for, not a high-assurance account system.
  */
-const SECRET = process.env.AUTH_SECRET || 'dev-barberbook-secret-change-me';
+// Required at startup — NO hardcoded fallback. TOKEN_SECRET is the canonical
+// name; AUTH_SECRET is still accepted for backward compatibility. If neither is
+// set the process must not start with a guessable signing key.
+const SECRET = process.env.TOKEN_SECRET || process.env.AUTH_SECRET;
+if (!SECRET) {
+  throw new Error(
+    'TOKEN_SECRET is not set. Set TOKEN_SECRET in the environment — there is no default signing secret.'
+  );
+}
 const TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
 
 const sign = (payload: string): string =>

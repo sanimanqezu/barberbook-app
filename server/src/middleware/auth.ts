@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import crypto from 'crypto';
 import { verifyToken, verifyStaffToken } from '../lib/token';
 import { Client } from '../models/Client';
 import { Barber } from '../models/Barber';
@@ -29,10 +30,21 @@ export const requireClient = async (req: AuthedRequest, res: Response, next: Nex
   next();
 };
 
-/** Manager/admin auth — a shared admin password in the X-Manager-Key header. */
+/**
+ * Manager/admin auth — a shared admin password in the X-Manager-Key header.
+ * MANAGER_KEY is required from the environment (no default); the comparison is
+ * constant-time to avoid leaking the key through timing, with a length guard so
+ * timingSafeEqual never throws on a mismatched length.
+ */
 export const requireManager = (req: Request, res: Response, next: NextFunction) => {
-  const expected = process.env.MANAGER_KEY || 'barber-admin';
-  if (req.header('X-Manager-Key') !== expected) {
+  const expected = process.env.MANAGER_KEY;
+  if (!expected) {
+    return res.status(500).json({ message: 'Manager access is not configured' });
+  }
+  const provided = req.header('X-Manager-Key') || '';
+  const a = Buffer.from(provided, 'utf8');
+  const b = Buffer.from(expected, 'utf8');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
     return res.status(401).json({ message: 'Manager access required' });
   }
   next();

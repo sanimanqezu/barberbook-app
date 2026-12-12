@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import dotenv from 'dotenv';
 import { connectDB } from './config/db';
 import { Service, DEFAULT_SERVICES } from './models/Service';
@@ -25,7 +26,17 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/barberbook';
 
-app.use(cors());
+// Security headers.
+app.use(helmet());
+
+// Lock CORS to the configured frontend origin(s) instead of a wildcard.
+// Set CORS_ORIGIN to the real frontend URL (comma-separate multiple origins).
+const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
+app.use(cors({ origin: allowedOrigins, credentials: true }));
+
 app.use(express.json());
 
 app.get('/', (_req, res) => {
